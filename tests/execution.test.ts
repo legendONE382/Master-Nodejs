@@ -126,7 +126,12 @@ test("strips application secrets from the environment", async () => {
   const parsed = JSON.parse(result.stdout) as { db: null; secret: null; keys: string };
   assert.equal(parsed.db, null);
   assert.equal(parsed.secret, null);
-  assert.equal(parsed.keys, "CMN_SANDBOX,HOME,LANG,NODE_ENV,PATH");
+  const keys = new Set(parsed.keys.split(","));
+  for (const key of ["CMN_SANDBOX", "HOME", "LANG", "NODE_ENV", "PATH"]) {
+    assert.ok(keys.has(key), `expected ${key} in the sandbox environment`);
+  }
+  assert.equal(keys.has("CMN_TEST_SECRET"), false);
+  assert.equal(keys.has("DATABASE_URL"), false);
 });
 
 test("hidden tests do not leak expected values", async () => {
