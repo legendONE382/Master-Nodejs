@@ -137,7 +137,7 @@ async function seedContent(): Promise<void> {
     for (let index = 0; index < allLessons.length; index += 1) {
       const { spec, kind } = allLessons[index];
       const previous = index > 0 ? allLessons[index - 1].spec.slug : null;
-      const content = kind === "assessment" ? assessmentLessonBlocks(module) : buildBlocks(spec);
+      const content = kind === "assessment" ? assessmentLessonBlocks(courseModule) : buildBlocks(spec);
       const [lessonRow] = await db
         .insert(s.lessons)
         .values({
