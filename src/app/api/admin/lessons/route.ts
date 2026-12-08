@@ -4,6 +4,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { apiError, ok } from "@/lib/api";
 import { assertSameOrigin, requireUser } from "@/lib/auth";
+import { getConfiguredAdminEmail, isConfiguredSiteAdmin, GLOBAL_COURSE_UNLOCK_SETTING } from "@/lib/site-settings";
 import type { Block, Question } from "@/lib/types";
 
 const blockSchema: z.ZodType<Block> = z.discriminatedUnion("type", [
@@ -114,7 +115,12 @@ const setRole = z.object({
   role: z.enum(["student", "instructor", "admin"]),
 });
 
-const schema = z.discriminatedUnion("action", [createModule, createLesson, updateLesson, setRole]);
+const setAllCoursesUnlocked = z.object({
+  action: z.literal("set-all-courses-unlocked"),
+  unlocked: z.boolean(),
+});
+
+const schema = z.discriminatedUnion("action", [createModule, createLesson, updateLesson, setRole, setAllCoursesUnlocked]);
 
 function slugify(value: string): string {
   return value
@@ -300,8 +306,26 @@ export async function POST(req: Request) {
       return ok({ ok: true });
     }
 
+    if (body.action === "set-all-courses-unlocked") {
+      await db
+        .insert(s.appMeta)
+        .values({ key: GLOBAL_COURSE_UNLOCK_SETTING, value: String(body.unlocked) })
+        .onConflictDoUpdate({
+          target: s.appMeta.key,
+          set: { value: String(body.unlocked) },
+        });
+      return ok({ allCoursesUnlocked: body.unlocked });
+    }
+
     const [target] = await db.select().from(s.users).where(eq(s.users.id, body.userId)).limit(1);
     if (!target) return ok({ error: "User not found" }, 404);
+    if (body.role === "admin" && !getConfiguredAdminEmail()) {
+      return ok({ error: "Configure SITE_ADMIN_EMAIL before assigning an administrator." }, 503);
+    }
+    const targetIsConfiguredAdmin = isConfiguredSiteAdmin(target.email);
+    if ((body.role === "admin" && !targetIsConfiguredAdmin) || (targetIsConfiguredAdmin && body.role !== "admin")) {
+      return ok({ error: "Only the configured site administrator can have the admin role." }, 403);
+    }
     await db.update(s.users).set({ role: body.role }).where(eq(s.users.id, body.userId));
     return ok({ ok: true });
   } catch (error) {

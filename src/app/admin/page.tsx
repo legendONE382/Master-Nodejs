@@ -3,6 +3,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { AdminPanel } from "@/components/admin/AdminPanel";
 import { getSessionUser } from "@/lib/auth";
 import { getAdminOverview } from "@/lib/queries";
+import { getConfiguredAdminEmail } from "@/lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,8 @@ export default async function AdminPage() {
         </header>
         <AdminPanel
           stats={data.stats}
+          allCoursesUnlocked={data.allCoursesUnlocked}
+          configuredAdminEmail={getConfiguredAdminEmail()}
           users={data.users.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() }))}
           modules={data.curriculum.modules.map((m) => ({
             id: m.id,

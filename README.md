@@ -41,6 +41,8 @@ Learner code never runs in the application process. The default `local` provider
 | --- | --- | --- |
 | `DATABASE_URL` | yes | PostgreSQL connection string for the application database |
 | `DATABASE_URL_POOLED` | recommended | Neon pooled connection string for application requests; falls back to `DATABASE_URL` |
+| `SITE_ADMIN_EMAIL` | yes for production | The only account allowed to have the admin role |
+| `SITE_ADMIN_PASSWORD` | yes for production | Bootstrap password for the admin account; use at least 12 characters |
 | `SQL_SANDBOX_DATABASE_URL` | for SQL exercises | Connection string for a separate, isolated database used only for SQL exercises |
 | `EXECUTION_PROVIDER` | no | `local` (default), `remote` or `disabled` |
 | `EXECUTION_API_URL`, `EXECUTION_API_TOKEN` | for `remote` | External isolated runner |
@@ -52,9 +54,9 @@ Session cookies are marked `Secure` automatically when the request arrives over 
 ## Neon and Vercel
 
 1. Copy `.env.example` to `.env` for local work and fill in the Neon direct and pooled URLs. Never commit `.env`.
-2. In Vercel Project Settings → Environment Variables, set `DATABASE_URL` to the Neon direct URL and `DATABASE_URL_POOLED` to the pooled URL. Keep both values server-only (do not prefix them with `NEXT_PUBLIC_`).
+2. In Vercel Project Settings → Environment Variables, set `DATABASE_URL` to the Neon direct URL, `DATABASE_URL_POOLED` to the pooled URL, and `SITE_ADMIN_EMAIL` / `SITE_ADMIN_PASSWORD` for the sole administrator. Keep these values server-only (do not prefix them with `NEXT_PUBLIC_`).
 3. Configure `SQL_SANDBOX_DATABASE_URL` with a separate Neon database/branch dedicated to SQL exercises. The application creates the fixture tables there on first use. Do not point it at the application database or reuse its credentials.
-4. Deploy. Startup applies migrations using the direct URL; normal application queries use the pooled URL.
+4. Deploy. Startup applies migrations using the direct URL, provisions the configured administrator, and uses the pooled URL for normal application queries. All courses start unlocked and can be locked from the admin dashboard. Only the configured admin email can hold the admin role; other admin roles are demoted on startup.
 
 The SQL exercise sandbox is deliberately separate because learner SQL must never run with access to application data. Without `SQL_SANDBOX_DATABASE_URL`, SQL exercise execution reports a configuration error; JavaScript exercises and the rest of the application remain available.
 

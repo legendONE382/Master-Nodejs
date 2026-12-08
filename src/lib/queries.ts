@@ -3,6 +3,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { CAPSTONE_MILESTONES } from "@/content";
 import { todayIso } from "./format";
+import { GLOBAL_COURSE_UNLOCK_SETTING } from "./site-settings";
 import type { ProgressStatus, RegionSpec, Role } from "./types";
 
 export interface LessonIndex {
@@ -74,6 +75,15 @@ export async function getCurriculumForUser(
   const progress = userId
     ? await db.select().from(s.lessonProgress).where(eq(s.lessonProgress.userId, userId))
     : [];
+  const [courseAccess] =
+    role === "student" && userId !== null
+      ? await db
+          .select({ value: s.appMeta.value })
+          .from(s.appMeta)
+          .where(eq(s.appMeta.key, GLOBAL_COURSE_UNLOCK_SETTING))
+          .limit(1)
+      : [];
+  const allCoursesUnlocked = courseAccess?.value === "true";
   const progressByLesson = new Map(progress.map((p) => [p.lessonId, p]));
   const staff = role === "instructor" || role === "admin";
 
@@ -83,7 +93,7 @@ export async function getCurriculumForUser(
 
   for (const m of moduleRows) {
     const rows = lessonRows.filter((l) => l.moduleId === m.id);
-    const unlocked = staff || previousModuleDone;
+    const unlocked = staff || allCoursesUnlocked || previousModuleDone;
     const lessons: LessonIndex[] = rows.map((l, index) => {
       const p = progressByLesson.get(l.id);
       const status: ProgressStatus = p?.status ?? "not_started";
@@ -103,7 +113,7 @@ export async function getCurriculumForUser(
         regionSlug: m.region.slug,
         status,
         score: p?.score ?? null,
-        unlocked: unlocked && previous,
+        unlocked: allCoursesUnlocked || (unlocked && previous),
       };
     });
     const completed = lessons.filter((l) => isDone(l.status)).length;
@@ -609,10 +619,15 @@ export async function getAdminOverview() {
   const [{ submissions }] = await db.select({ submissions: sql<number>`count(*)` }).from(s.codeSubmissions);
   const [{ certificates }] = await db.select({ certificates: sql<number>`count(*)` }).from(s.certificates);
   const [{ classrooms }] = await db.select({ classrooms: sql<number>`count(*)` }).from(s.classrooms);
+  const [courseAccess] = await db
+    .select({ value: s.appMeta.value })
+    .from(s.appMeta)
+    .where(eq(s.appMeta.key, GLOBAL_COURSE_UNLOCK_SETTING))
+    .limit(1);
   const userRows = await db
     .select({ id: s.users.id, name: s.users.name, email: s.users.email, role: s.users.role, createdAt: s.users.createdAt })
     .from(s.users)
-    .orderBy(asc(s.users.id));
+    .orderBy(desc(s.users.createdAt), desc(s.users.id));
   const completion = await db
     .select({
       lessonId: s.lessonProgress.lessonId,
@@ -650,6 +665,7 @@ export async function getAdminOverview() {
       classrooms: Number(classrooms),
     },
     users: userRows,
+    allCoursesUnlocked: courseAccess?.value === "true",
     curriculum,
     completionByLesson,
     certificates: certificateRows,

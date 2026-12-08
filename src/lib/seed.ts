@@ -1,11 +1,12 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { ACHIEVEMENTS, CONTENT_VERSION, COURSE, MODULES } from "@/content";
 import { buildBlocks, lessonQuestions, questSteps, type ModuleSpec, type TopicSpec } from "@/content/author";
-import { hashPassword } from "./auth";
+import { hashPassword, verifyPassword } from "./auth";
 import { COINS, DEFAULT_AVATAR, DEFAULT_SETTINGS, XP } from "./progress";
 import { levelForXp } from "./grading";
+import { getConfiguredAdminEmail, GLOBAL_COURSE_UNLOCK_SETTING } from "./site-settings";
 import type { Block, Question, QuestStory } from "./types";
 
 export const DEMO_PASSWORD = "NodeMaster!2026";
@@ -20,6 +21,52 @@ export function ensureSeeded(): Promise<void> {
     });
   }
   return seedPromise;
+}
+
+export async function ensureConfiguredAdmin(): Promise<void> {
+  const email = getConfiguredAdminEmail();
+  const password = process.env.SITE_ADMIN_PASSWORD;
+  if (!email && !password && process.env.NODE_ENV !== "production") {
+    console.warn("[boot] SITE_ADMIN_EMAIL and SITE_ADMIN_PASSWORD are not configured.");
+    return;
+  }
+  if (!email || !password || password.length < 12) {
+    throw new Error("Set SITE_ADMIN_EMAIL and a SITE_ADMIN_PASSWORD of at least 12 characters.");
+  }
+
+  const [existing] = await db
+    .select({ id: s.users.id, role: s.users.role, passwordHash: s.users.passwordHash })
+    .from(s.users)
+    .where(eq(s.users.email, email))
+    .limit(1);
+
+  if (!existing) {
+    await db
+      .insert(s.users)
+      .values({
+        email,
+        name: "Site Administrator",
+        role: "admin",
+        passwordHash: hashPassword(password),
+        avatar: DEFAULT_AVATAR,
+        settings: DEFAULT_SETTINGS,
+      })
+      .onConflictDoNothing({ target: s.users.email });
+  } else if (existing.role !== "admin" || !verifyPassword(password, existing.passwordHash)) {
+    await db
+      .update(s.users)
+      .set({ role: "admin", passwordHash: hashPassword(password) })
+      .where(eq(s.users.id, existing.id));
+  }
+
+  await db
+    .update(s.users)
+    .set({ role: "student" })
+    .where(and(eq(s.users.role, "admin"), ne(s.users.email, email)));
+  await db
+    .insert(s.appMeta)
+    .values({ key: GLOBAL_COURSE_UNLOCK_SETTING, value: "true" })
+    .onConflictDoNothing({ target: s.appMeta.key });
 }
 
 function instructorNotes(t: TopicSpec): string {

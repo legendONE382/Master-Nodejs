@@ -35,13 +35,24 @@ interface AdminProps {
   users: { id: number; name: string; email: string; role: Role; createdAt: string }[];
   modules: AdminModule[];
   certificates: { id: number; code: string; title: string; issuedAt: string; user: string }[];
+  allCoursesUnlocked: boolean;
+  configuredAdminEmail: string | null;
 }
 
-export function AdminPanel({ stats, users, modules, certificates }: AdminProps) {
+export function AdminPanel({
+  stats,
+  users,
+  modules,
+  certificates,
+  allCoursesUnlocked: initialAllCoursesUnlocked,
+  configuredAdminEmail,
+}: AdminProps) {
   const router = useRouter();
   const [tab, setTab] = useState<"overview" | "curriculum" | "users" | "certificates">("overview");
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [allCoursesUnlocked, setAllCoursesUnlocked] = useState(initialAllCoursesUnlocked);
+  const [userSearch, setUserSearch] = useState("");
   const [editing, setEditing] = useState<AdminLesson | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editSummary, setEditSummary] = useState("");
@@ -75,6 +86,12 @@ export function AdminPanel({ stats, users, modules, certificates }: AdminProps) 
   const [exerciseTestExpected, setExerciseTestExpected] = useState("true");
 
   const totalLessons = useMemo(() => modules.reduce((sum, m) => sum + m.lessons.length, 0), [modules]);
+  const filteredUsers = useMemo(() => {
+    const query = userSearch.trim().toLowerCase();
+    return query
+      ? users.filter((user) => `${user.name} ${user.email} ${user.role}`.toLowerCase().includes(query))
+      : users;
+  }, [users, userSearch]);
 
   async function post(body: Record<string, unknown>, success: string) {
     setBusy(true);
@@ -147,6 +164,32 @@ export function AdminPanel({ stats, users, modules, certificates }: AdminProps) 
             Every figure is counted from the database. There are {totalLessons} lessons across {modules.length}{" "}
             published modules.
           </p>
+          <div className="card p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-xl">Student course access</h2>
+              <p className="max-w-2xl text-sm text-[var(--muted)]">
+                {allCoursesUnlocked
+                  ? "All students can open every published module and lesson without completing prerequisites."
+                  : "Students unlock modules and lessons by completing their prerequisites."}{" "}
+                Changing this does not alter recorded progress.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={allCoursesUnlocked ? "btn btn-secondary" : "btn btn-primary"}
+              disabled={busy}
+              onClick={async () => {
+                const unlocked = !allCoursesUnlocked;
+                const saved = await post(
+                  { action: "set-all-courses-unlocked", unlocked },
+                  unlocked ? "All courses are unlocked for students." : "Course progression is locked again."
+                );
+                if (saved) setAllCoursesUnlocked(unlocked);
+              }}
+            >
+              {allCoursesUnlocked ? "Lock course progression" : "Unlock all courses for all students"}
+            </button>
+          </div>
         </section>
       )}
 
@@ -391,6 +434,19 @@ export function AdminPanel({ stats, users, modules, certificates }: AdminProps) 
 
       {tab === "users" && (
         <section className="card overflow-x-auto">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3">
+            <p className="text-sm text-[var(--muted)]">
+              Showing {filteredUsers.length} of {users.length} registered accounts.
+            </p>
+            <input
+              className="input max-w-sm"
+              type="search"
+              placeholder="Search name, email or role"
+              aria-label="Search registered users"
+              value={userSearch}
+              onChange={(event) => setUserSearch(event.target.value)}
+            />
+          </div>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase tracking-wider text-[var(--muted)] border-b border-[var(--border)]">
@@ -401,7 +457,7 @@ export function AdminPanel({ stats, users, modules, certificates }: AdminProps) 
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
+              {filteredUsers.map((user) => (
                 <tr key={user.id} className="border-b border-[var(--border)] last:border-0">
                   <td className="p-3 font-medium">{user.name}</td>
                   <td className="p-3 text-[var(--muted)]">{user.email}</td>
@@ -412,14 +468,24 @@ export function AdminPanel({ stats, users, modules, certificates }: AdminProps) 
                       value={user.role}
                       onChange={(e) => void post({ action: "set-role", userId: user.id, role: e.target.value }, "Role updated.")}
                       aria-label={`Role for ${user.name}`}
+                      disabled={busy || user.email.toLowerCase() === configuredAdminEmail}
                     >
                       <option value="student">student</option>
                       <option value="instructor">instructor</option>
-                      <option value="admin">admin</option>
+                      <option value="admin" disabled={user.email.toLowerCase() !== configuredAdminEmail}>
+                        admin
+                      </option>
                     </select>
                   </td>
                 </tr>
               ))}
+              {filteredUsers.length === 0 && (
+                <tr>
+                  <td className="p-3 text-[var(--muted)]" colSpan={4}>
+                    No registered users match your search.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </section>
