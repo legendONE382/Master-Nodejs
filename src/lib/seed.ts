@@ -134,8 +134,7 @@ async function seedContent(): Promise<void> {
       { spec: assessmentLesson, kind: "assessment" as const },
     ];
 
-    for (let index = 0; index < allLessons.length; index += 1) {
-      const { spec, kind } = allLessons[index];
+    await Promise.all(allLessons.map(async ({ spec, kind }, index) => {
       const previous = index > 0 ? allLessons[index - 1].spec.slug : null;
       const content = kind === "assessment" ? assessmentLessonBlocks(courseModule) : buildBlocks(spec);
       const [lessonRow] = await db
@@ -292,7 +291,7 @@ async function seedContent(): Promise<void> {
             order: index + 1,
           },
         });
-    }
+    }));
   }
 
   for (const a of ACHIEVEMENTS) {

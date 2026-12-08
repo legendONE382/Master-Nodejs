@@ -46,12 +46,28 @@ export async function getCurriculumForUser(
   role: Role = "student"
 ): Promise<{ modules: ModuleIndex[]; lessons: LessonIndex[] }> {
   const moduleRows = await db
-    .select()
+    .select({
+      id: s.modules.id,
+      slug: s.modules.slug,
+      title: s.modules.title,
+      description: s.modules.description,
+      order: s.modules.order,
+      region: s.modules.region,
+    })
     .from(s.modules)
     .where(eq(s.modules.published, true))
     .orderBy(asc(s.modules.order));
   const lessonRows = await db
-    .select()
+    .select({
+      id: s.lessons.id,
+      slug: s.lessons.slug,
+      title: s.lessons.title,
+      summary: s.lessons.summary,
+      kind: s.lessons.kind,
+      order: s.lessons.order,
+      estimatedMinutes: s.lessons.estimatedMinutes,
+      moduleId: s.lessons.moduleId,
+    })
     .from(s.lessons)
     .where(eq(s.lessons.published, true))
     .orderBy(asc(s.lessons.moduleId), asc(s.lessons.order));
@@ -112,7 +128,7 @@ export async function getCurriculumForUser(
 }
 
 function lessonsPlaceholder(
-  row: typeof s.lessons.$inferSelect,
+  row: { id: number },
   progressByLesson: Map<number, typeof s.lessonProgress.$inferSelect>
 ): boolean {
   const p = progressByLesson.get(row.id);
