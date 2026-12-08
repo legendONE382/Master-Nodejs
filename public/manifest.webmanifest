@@ -1,0 +1,15 @@
+{
+  "name": "Come & Master Node.js",
+  "short_name": "Master Node.js",
+  "description": "Learn JavaScript and Node.js through practical lessons, real coding challenges and an interactive 2D adventure.",
+  "start_url": "/academy",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f4ee",
+  "theme_color": "#1c7a55",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
